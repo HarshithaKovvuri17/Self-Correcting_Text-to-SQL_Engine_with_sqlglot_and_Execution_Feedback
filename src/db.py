@@ -108,3 +108,84 @@ class DatabaseManager:
             "does not exist",
             "no such column",
             "no such table",
+            "undefinedcolumn",
+            "undefinedtable",
+            "unknown column",
+            "column",
+            "relation"
+        ]
+        return any(kw in lower_err for kw in schema_keywords)
+
+    def execute_query(self, sql_string: str) -> Dict[str, Any]:
+        """
+        Executes a SQL query string safely and returns standardized results.
+
+        Returns:
+            dict containing:
+                - 'success': bool
+                - 'rows': list[dict]
+                - 'error': str or None
+                - 'error_type': 'schema' | 'execution' | None
+                - 'row_count': int
+        """
+        conn = None
+        try:
+            conn = self.get_connection()
+            cursor = conn.cursor()
+
+            cursor.execute(sql_string)
+
+            if cursor.description:
+                columns = [col[0] for col in cursor.description]
+                raw_rows = cursor.fetchall()
+                rows = []
+                for row in raw_rows:
+                    if isinstance(row, sqlite3.Row):
+                        rows.append(dict(row))
+                    elif isinstance(row, (tuple, list)):
+                        rows.append(dict(zip(columns, row)))
+                    elif isinstance(row, dict):
+                        rows.append(row)
+                    else:
+                        rows.append(dict(zip(columns, list(row))))
+            else:
+                rows = []
+
+            if not self.use_sqlite:
+                conn.commit()
+
+            return {
+                "success": True,
+                "rows": rows,
+                "error": None,
+                "error_type": None,
+                "row_count": len(rows)
+            }
+
+        except Exception as e:
+            if conn and not self.use_sqlite:
+                try:
+                    conn.rollback()
+                except Exception:
+                    pass
+
+            error_msg = str(e)
+            error_type = "schema" if self.is_schema_error(error_msg) else "execution"
+
+            return {
+                "success": False,
+                "rows": [],
+                "error": error_msg,
+                "error_type": error_type,
+                "row_count": 0
+            }
+        finally:
+            if conn:
+                try:
+                    conn.close()
+                except Exception:
+                    pass
+
+    def seed_if_needed(self, seed_sql_path: str = "scripts/seed_db.sql") -> bool:
+        """Seeds the database from seed_sql_path if tables are missing or empty."""
+        try:
