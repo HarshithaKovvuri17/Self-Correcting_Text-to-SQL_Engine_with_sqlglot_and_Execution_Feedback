@@ -189,3 +189,58 @@ class DatabaseManager:
     def seed_if_needed(self, seed_sql_path: str = "scripts/seed_db.sql") -> bool:
         """Seeds the database from seed_sql_path if tables are missing or empty."""
         try:
+            # Check row count of customers
+            check = self.execute_query("SELECT COUNT(*) AS cnt FROM customers;")
+            if check["success"] and check["rows"] and check["rows"][0]["cnt"] >= 100:
+                return True
+        except Exception:
+            pass
+
+        return self.seed_database(seed_sql_path)
+
+    def seed_database(self, seed_sql_path: str = "scripts/seed_db.sql") -> bool:
+        """Executes seed SQL script on the target database."""
+        seed_file = Path(seed_sql_path)
+        if not seed_file.exists():
+            return False
+
+        content = seed_file.read_text(encoding="utf-8")
+
+        if self.use_sqlite:
+            # Convert PostgreSQL dialect in seed script to SQLite dialect
+            # Remove PostgreSQL procedural blocks and CASCADE
+            clean_sql = re.sub(r"DO\s*\$\$[\s\S]*?\$\$;", "", content, flags=re.IGNORECASE)
+            clean_sql = re.sub(r"SELECT\s+setval\([^;]+;", "", clean_sql, flags=re.IGNORECASE)
+            clean_sql = clean_sql.replace("SERIAL PRIMARY KEY", "INTEGER PRIMARY KEY AUTOINCREMENT")
+            clean_sql = clean_sql.replace("CASCADE;", ";")
+            clean_sql = clean_sql.replace("NUMERIC(10, 2)", "REAL")
+
+            conn = sqlite3.connect(self.sqlite_path)
+            try:
+                cursor = conn.cursor()
+                cursor.executescript(clean_sql)
+                conn.commit()
+                return True
+            finally:
+                conn.close()
+        else:
+            # Execute on PostgreSQL
+            import psycopg2
+            conn = psycopg2.connect(
+                host=DB_HOST,
+                port=DB_PORT,
+                user=DB_USER,
+                password=DB_PASSWORD,
+                dbname=DB_NAME
+            )
+            try:
+                conn.autocommit = True
+                with conn.cursor() as cur:
+                    cur.execute(content)
+                return True
+            finally:
+                conn.close()
+
+
+# Default singleton manager instance
+db_manager = DatabaseManager()
