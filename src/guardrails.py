@@ -122,3 +122,26 @@ def validate_and_guard_sql(sql_string: str) -> Dict[str, Any]:
                 return {
                     "is_valid": False,
                     "sql": cleaned_sql,
+                    "error": f"Security Guardrail Violation: Operation '{node.__class__.__name__}' is forbidden."
+                }
+
+        # Return normalized SQL
+        normalized_sql = ast.sql(dialect="postgres")
+        return {
+            "is_valid": True,
+            "sql": normalized_sql,
+            "error": None
+        }
+
+    except ParseError as e:
+        return {
+            "is_valid": False,
+            "sql": cleaned_sql,
+            "error": f"Syntax Error: {str(e)}"
+        }
+    except Exception as e:
+        return {
+            "is_valid": False,
+            "sql": cleaned_sql,
+            "error": f"Syntax Error: {str(e)}"
+        }
