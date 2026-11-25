@@ -87,3 +87,23 @@ def evaluate_semantic_sanity(sql: str, results: List[Dict[str, Any]], question: 
         values = list(row.values()) if isinstance(row, dict) else list(row)
         if values and all(v is None for v in values):
             return {
+                "is_suspicious": True,
+                "reason": "Aggregation query returned exactly one NULL value. Check WHERE clause filters or column names in aggregation logic."
+            }
+
+    # Heuristic 4: Unbounded Top-N Query
+    top_match = re.search(r"\btop\s+(\d+)\b", question.lower())
+    if top_match:
+        expected_top = int(top_match.group(1))
+        # If result contains more than expected_top * 3 and > 10 rows
+        if row_count > expected_top and "LIMIT" not in sql.upper():
+            return {
+                "is_suspicious": True,
+                "reason": f"Question requested top {expected_top} entities, but query returned {row_count} rows without a LIMIT clause."
+            }
+
+    # Clean bill of health
+    return {
+        "is_suspicious": False,
+        "reason": None
+    }
