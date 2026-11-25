@@ -47,3 +47,43 @@ def evaluate_semantic_sanity(sql: str, results: List[Dict[str, Any]], question: 
        If row count > 1000 (exceeds individual table sizes by an order of magnitude),
        flag missing JOIN conditions.
     2. Unexpected Empty Results Check:
+       If question implies entities exist but query returns 0 rows, flag overly
+       restrictive filters or case sensitivity issues.
+    3. Single Null Aggregation Check:
+       If an aggregation query returns exactly one row with a NULL value, flag
+       potential filter mismatches or erroneous aggregations.
+    4. Top-N Unbounded Check:
+       If question requests 'top N' entities but result returns significantly more
+       rows without a LIMIT, flag missing LIMIT / ORDER BY.
+
+    Params:
+        sql (str): The executed SQL
+        results (list of dict): The rows returned by the database
+        question (str): The original user question
+
+    Returns:
+        dict containing 'is_suspicious' (bool) and 'reason' (str or None)
+    """
+    row_count = len(results)
+
+    # Heuristic 1: Cartesian Product (Row count explosion > 1000)
+    if row_count > 1000:
+        return {
+            "is_suspicious": True,
+            "reason": f"Result set is unusually large ({row_count} rows > 1000). Check for missing JOIN conditions (Cartesian product) between tables."
+        }
+
+    # Heuristic 2: Unexpected Empty Results
+    if row_count == 0 and is_entity_expecting_question(question):
+        return {
+            "is_suspicious": True,
+            "reason": "Query returned 0 rows, but the question implies entities exist. Check WHERE clause filters (date ranges, exact string matches, case sensitivity, or status values)."
+        }
+
+    # Heuristic 3: Single Null Value in Aggregation
+    if row_count == 1 and is_aggregation_query(sql, question):
+        row = results[0]
+        # Check if all returned values in this single row are None/NULL
+        values = list(row.values()) if isinstance(row, dict) else list(row)
+        if values and all(v is None for v in values):
+            return {
