@@ -136,3 +136,43 @@ Use the schema catalog above to fix all table and column references.
 Output ONLY the raw corrected SQL query."""
 
 
+def get_semantic_repair_prompt(
+    question: str,
+    suspicious_sql: str,
+    heuristic_reason: str,
+    sample_rows: List[Dict[str, Any]],
+    attempt: int,
+    history: List[Dict[str, Any]]
+) -> str:
+    """
+    Semantic Repair Prompt: Focuses on logical bugs that execute cleanly but produce bad data.
+    Includes the valid (but suspicious) SQL, original question, heuristic failure reason, and sample rows.
+    """
+    sample_preview = json.dumps(sample_rows[:3], indent=2, default=str) if sample_rows else "[] (0 rows returned)"
+    history_str = format_prior_attempts(history)
+
+    return f"""[SEMANTIC REPAIR CYCLE - Attempt {attempt} of 3]
+
+Original User Question: "{question}"
+
+Your query executed successfully, but our semantic sanity heuristic flagged the results as logically suspicious:
+```
+{suspicious_sql}
+```
+
+Semantic Suspicion Diagnosis:
+{heuristic_reason}
+
+Returned Result Preview:
+{sample_preview}
+
+Prior Failure History:
+{history_str}
+
+Semantic Guidance:
+- If 0 rows were returned, check your WHERE filters: verify date ranges, string casing (e.g., ILIKE vs LIKE, exact capitalization), or region naming.
+- If a Cartesian product occurred (>1000 rows), verify JOIN conditions. Did you join customers directly to line_items without going through orders?
+- If an aggregation returned NULL, verify whether the column has nulls or if the WHERE clause filtered out all relevant rows.
+
+Revise the SQL query to produce semantically correct data for the user question.
+Output ONLY the raw corrected SQL query."""
