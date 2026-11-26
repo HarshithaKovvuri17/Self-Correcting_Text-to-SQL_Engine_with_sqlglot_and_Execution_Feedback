@@ -72,3 +72,67 @@ def get_syntax_repair_prompt(
     return f"""[SYNTAX REPAIR CYCLE - Attempt {attempt} of 3]
 
 Original User Question: "{question}"
+
+Your previous query failed AST parsing and syntax validation:
+```
+{malformed_sql}
+```
+
+Parser Error Diagnostic:
+{error_message}
+
+Prior Failure History:
+{history_str}
+
+PostgreSQL Syntax & Dialect Rules:
+1. The query MUST be a valid, well-formed PostgreSQL SELECT statement.
+2. Ensure all commas, parentheses, quotes, and keywords (SELECT, FROM, WHERE, GROUP BY, ORDER BY) are correctly placed.
+3. Do NOT use non-standard vendor dialect functions.
+4. Do NOT attempt multi-statement queries or non-SELECT operations.
+5. Do NOT repeat previous mistakes.
+
+Fix the query syntax. Output ONLY the raw corrected SQL query."""
+
+
+def get_schema_repair_prompt(
+    question: str,
+    invalid_sql: str,
+    error_message: str,
+    schema_ddl: str,
+    attempt: int,
+    history: List[Dict[str, Any]]
+) -> str:
+    """
+    Schema Repair Prompt: Focuses on catalog mismatches (undefined columns/tables).
+    Includes the invalid SQL, DB engine error, and the full schema DDL.
+    """
+    history_str = format_prior_attempts(history)
+    return f"""[SCHEMA REPAIR CYCLE - Attempt {attempt} of 3]
+
+Original User Question: "{question}"
+
+Your previous query executed but failed database schema validation:
+```
+{invalid_sql}
+```
+
+Database Engine Error:
+{error_message}
+
+Full Database Catalog Schema DDL:
+{schema_ddl}
+
+Important Schema Disambiguation Hints:
+- The primary key of 'customers' is 'customer_id' (NOT 'id').
+- The foreign key in 'orders' referencing 'customers' is 'cust_id' (NOT 'customer_id').
+- 'customers.region' is nullable; handle NULLs appropriately.
+- To join 'customers' and 'orders', use: customers.customer_id = orders.cust_id.
+- To join 'orders' and 'line_items', use: orders.id = line_items.order_id.
+
+Prior Failure History:
+{history_str}
+
+Use the schema catalog above to fix all table and column references.
+Output ONLY the raw corrected SQL query."""
+
+
