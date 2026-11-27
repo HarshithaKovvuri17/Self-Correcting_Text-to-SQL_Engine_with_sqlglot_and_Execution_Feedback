@@ -379,3 +379,56 @@ class TextToSQLAgent:
                 }
 
             # -------------------------------------------------------------
+            # Stage 4: Semantic Sanity Heuristics (Full Pipeline)
+            # -------------------------------------------------------------
+            sanity_check = evaluate_semantic_sanity(
+                sql=normalized_sql,
+                results=last_results,
+                question=question
+            )
+
+            if sanity_check["is_suspicious"]:
+                reason = sanity_check["reason"] or "Suspicious query results detected"
+                repair_history.append({
+                    "attempt": attempt,
+                    "failure_type": "semantic",
+                    "error_message": reason
+                })
+
+                if attempt >= self.max_retries:
+                    break
+
+                # Prepare Semantic Repair Prompt with preview of rows
+                current_prompt = get_semantic_repair_prompt(
+                    question=question,
+                    suspicious_sql=normalized_sql,
+                    heuristic_reason=reason,
+                    sample_rows=last_results,
+                    attempt=attempt + 1,
+                    history=repair_history
+                )
+                continue
+
+            # -------------------------------------------------------------
+            # Stage 5: All checks passed!
+            # -------------------------------------------------------------
+            return {
+                "status": "success",
+                "final_sql": normalized_sql,
+                "results": last_results,
+                "iterations": attempt,
+                "repair_history": repair_history
+            }
+
+        # Terminal Failed State when retries are exhausted or zero-shot failed
+        return {
+            "status": "failed",
+            "final_sql": last_sql,
+            "results": last_results if last_results else [],
+            "iterations": attempt,
+            "repair_history": repair_history
+        }
+
+
+# Default singleton agent instance
+agent = TextToSQLAgent()
