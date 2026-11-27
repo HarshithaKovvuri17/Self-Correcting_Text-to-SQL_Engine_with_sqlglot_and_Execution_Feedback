@@ -280,3 +280,102 @@ class TextToSQLAgent:
         schema_ddl = self.db.get_schema_ddl()
         repair_history: List[Dict[str, Any]] = []
         last_sql = ""
+        last_results: List[Dict[str, Any]] = []
+
+        current_prompt = get_initial_prompt(question, schema_ddl)
+        attempt = 0
+
+        while attempt < self.max_retries:
+            attempt += 1
+
+            # -------------------------------------------------------------
+            # Stage 1: LLM Generation
+            # -------------------------------------------------------------
+            candidate_sql = self.llm.generate(current_prompt)
+            last_sql = candidate_sql
+
+            # -------------------------------------------------------------
+            # Stage 2: AST Parsing & Security Guardrail
+            # -------------------------------------------------------------
+            ast_check = validate_and_guard_sql(candidate_sql)
+
+            if not ast_check["is_valid"]:
+                err_msg = ast_check["error"] or "Syntax Error: Failed AST validation"
+                repair_history.append({
+                    "attempt": attempt,
+                    "failure_type": "syntax",
+                    "error_message": err_msg
+                })
+
+                if mode == "zero_shot" or attempt >= self.max_retries:
+                    break
+
+                # Prepare Syntax Repair Prompt for next iteration
+                current_prompt = get_syntax_repair_prompt(
+                    question=question,
+                    malformed_sql=candidate_sql,
+                    error_message=err_msg,
+                    attempt=attempt + 1,
+                    history=repair_history
+                )
+                continue
+
+            # Normalized SQL from sqlglot
+            normalized_sql = ast_check["sql"]
+            last_sql = normalized_sql
+
+            # -------------------------------------------------------------
+            # Stage 3: Database Catalog Validation & Execution
+            # -------------------------------------------------------------
+            exec_result = self.db.execute_query(normalized_sql)
+
+            if not exec_result["success"]:
+                err_msg = exec_result["error"] or "Database execution failed"
+                err_type = exec_result.get("error_type", "schema")
+                # Classify database engine failures
+                failure_type = "schema" if err_type == "schema" else "syntax"
+
+                repair_history.append({
+                    "attempt": attempt,
+                    "failure_type": failure_type,
+                    "error_message": err_msg
+                })
+
+                if mode == "zero_shot" or attempt >= self.max_retries:
+                    break
+
+                # Prepare Schema Repair Prompt with Catalog DDL
+                current_prompt = get_schema_repair_prompt(
+                    question=question,
+                    invalid_sql=normalized_sql,
+                    error_message=err_msg,
+                    schema_ddl=schema_ddl,
+                    attempt=attempt + 1,
+                    history=repair_history
+                )
+                continue
+
+            # Query executed successfully
+            last_results = exec_result["rows"]
+
+            # If mode is "zero_shot", we don't do repairs
+            if mode == "zero_shot":
+                return {
+                    "status": "success",
+                    "final_sql": normalized_sql,
+                    "results": last_results,
+                    "iterations": attempt,
+                    "repair_history": repair_history
+                }
+
+            # If mode is "syntax_schema_only", accept successful execution without semantic checks
+            if mode == "syntax_schema_only":
+                return {
+                    "status": "success",
+                    "final_sql": normalized_sql,
+                    "results": last_results,
+                    "iterations": attempt,
+                    "repair_history": repair_history
+                }
+
+            # -------------------------------------------------------------
