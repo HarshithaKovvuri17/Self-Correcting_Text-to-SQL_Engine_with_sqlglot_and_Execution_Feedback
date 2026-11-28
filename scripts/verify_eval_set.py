@@ -116,3 +116,100 @@ eval_data = [
         "difficulty": "medium",
         "gold_sql": "SELECT DISTINCT c.name FROM customers c JOIN orders o ON c.customer_id = o.cust_id JOIN line_items li ON o.id = li.order_id WHERE li.product_name = 'Laptop Pro 15';"
     },
+    {
+        "id": 19,
+        "question": "Find the total quantity of 'Mechanical Keyboard' ordered in 2023.",
+        "difficulty": "medium",
+        "gold_sql": "SELECT SUM(li.qty) AS total_keyboards FROM line_items li JOIN orders o ON li.order_id = o.id WHERE li.product_name = 'Mechanical Keyboard' AND o.order_date >= '2023-01-01' AND o.order_date <= '2023-12-31';"
+    },
+    {
+        "id": 20,
+        "question": "Which region has the highest average customer spending on completed orders?",
+        "difficulty": "medium",
+        "gold_sql": "SELECT c.region, AVG(o.total_amount) AS avg_spending FROM customers c JOIN orders o ON c.customer_id = o.cust_id WHERE o.status = 'completed' AND c.region IS NOT NULL GROUP BY c.region ORDER BY avg_spending DESC LIMIT 1;"
+    },
+    {
+        "id": 21,
+        "question": "Find the top 3 customers in the 'Europe' region by total expenditure.",
+        "difficulty": "hard",
+        "gold_sql": "SELECT c.customer_id, c.name, SUM(o.total_amount) AS total_spent FROM customers c JOIN orders o ON c.customer_id = o.cust_id WHERE c.region = 'Europe' AND o.status = 'completed' GROUP BY c.customer_id, c.name ORDER BY total_spent DESC LIMIT 3;"
+    },
+    {
+        "id": 22,
+        "question": "Identify the products that generated more than $10,000 in total sales revenue.",
+        "difficulty": "hard",
+        "gold_sql": "SELECT product_name, SUM(qty * unit_price) AS product_revenue FROM line_items GROUP BY product_name HAVING SUM(qty * unit_price) > 10000 ORDER BY product_revenue DESC;"
+    },
+    {
+        "id": 23,
+        "question": "List all orders where the order total does not equal the calculated sum of its line items.",
+        "difficulty": "hard",
+        "gold_sql": "SELECT o.id, o.total_amount, ROUND(SUM(li.qty * li.unit_price), 2) AS calculated_amount FROM orders o JOIN line_items li ON o.id = li.order_id GROUP BY o.id, o.total_amount HAVING ROUND(ABS(o.total_amount - SUM(li.qty * li.unit_price)), 2) > 0.05;"
+    },
+    {
+        "id": 24,
+        "question": "Which customer placed the single largest order by total amount, and what was the amount?",
+        "difficulty": "hard",
+        "gold_sql": "SELECT c.customer_id, c.name, o.id AS order_id, o.total_amount FROM customers c JOIN orders o ON c.customer_id = o.cust_id ORDER BY o.total_amount DESC LIMIT 1;"
+    },
+    {
+        "id": 25,
+        "question": "Find the customer who purchased the highest variety (distinct product count) of products.",
+        "difficulty": "hard",
+        "gold_sql": "SELECT c.customer_id, c.name, COUNT(DISTINCT li.product_name) AS unique_products FROM customers c JOIN orders o ON c.customer_id = o.cust_id JOIN line_items li ON o.id = li.order_id GROUP BY c.customer_id, c.name ORDER BY unique_products DESC LIMIT 1;"
+    },
+    {
+        "id": 26,
+        "question": "For each customer in 'Asia-Pacific', show their total number of orders and their most recent order date.",
+        "difficulty": "hard",
+        "gold_sql": "SELECT c.customer_id, c.name, COUNT(o.id) AS total_orders, MAX(o.order_date) AS latest_order_date FROM customers c JOIN orders o ON c.customer_id = o.cust_id WHERE c.region = 'Asia-Pacific' GROUP BY c.customer_id, c.name;"
+    },
+    {
+        "id": 27,
+        "question": "Calculate the percentage of total company revenue contributed by each product.",
+        "difficulty": "hard",
+        "gold_sql": "SELECT product_name, ROUND(SUM(qty * unit_price) * 100.0 / (SELECT SUM(qty * unit_price) FROM line_items), 2) AS revenue_pct FROM line_items GROUP BY product_name ORDER BY revenue_pct DESC;"
+    },
+    {
+        "id": 28,
+        "question": "Find all customers who have ordered both 'Laptop Pro 15' and 'Wireless Noise-Canceling Headphones'.",
+        "difficulty": "hard",
+        "gold_sql": "SELECT c.customer_id, c.name FROM customers c JOIN orders o ON c.customer_id = o.cust_id JOIN line_items li ON o.id = li.order_id WHERE li.product_name = 'Laptop Pro 15' INTERSECT SELECT c.customer_id, c.name FROM customers c JOIN orders o ON c.customer_id = o.cust_id JOIN line_items li ON o.id = li.order_id WHERE li.product_name = 'Wireless Noise-Canceling Headphones';"
+    },
+    {
+        "id": 29,
+        "question": "List the top 3 customers who have the most cancelled orders.",
+        "difficulty": "hard",
+        "gold_sql": "SELECT c.customer_id, c.name, COUNT(o.id) AS cancelled_orders FROM customers c JOIN orders o ON c.customer_id = o.cust_id WHERE o.status = 'cancelled' GROUP BY c.customer_id, c.name ORDER BY cancelled_orders DESC LIMIT 3;"
+    },
+    {
+        "id": 30,
+        "question": "Find customers whose total spending exceeds the average spending of all customers who placed orders.",
+        "difficulty": "hard",
+        "gold_sql": "WITH customer_spend AS (SELECT cust_id, SUM(total_amount) AS total_spent FROM orders WHERE status = 'completed' GROUP BY cust_id) SELECT c.customer_id, c.name, cs.total_spent FROM customers c JOIN customer_spend cs ON c.customer_id = cs.cust_id WHERE cs.total_spent > (SELECT AVG(total_spent) FROM customer_spend) ORDER BY cs.total_spent DESC;"
+    }
+]
+
+# Verify all queries against db
+db_manager.seed_if_needed()
+print(f"Testing {len(eval_data)} gold SQL queries against DB...")
+
+all_valid = True
+for item in eval_data:
+    res = db_manager.execute_query(item["gold_sql"])
+    if not res["success"]:
+        print(f"FAILED query id {item['id']}: {res['error']}")
+        print(f"SQL: {item['gold_sql']}")
+        all_valid = False
+    else:
+        # print(f"Query {item['id']} OK: {res['row_count']} rows returned")
+        pass
+
+if all_valid:
+    print("ALL 30 gold SQL queries executed successfully!")
+    os.makedirs("data", exist_ok=True)
+    with open("data/eval_set.json", "w", encoding="utf-8") as f:
+        json.dump(eval_data, f, indent=2)
+    print("Saved to data/eval_set.json")
+else:
+    print("Some queries failed, check output above.")
