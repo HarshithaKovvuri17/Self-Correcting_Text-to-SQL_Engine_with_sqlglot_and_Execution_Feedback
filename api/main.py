@@ -335,3 +335,156 @@ HTML_CONTENT = """<!DOCTYPE html>
           <button onclick="copySql()" class="text-xs text-slate-400 hover:text-white flex items-center gap-1 transition">
             <i class="fa-regular fa-copy"></i>
             <span id="copyText">Copy SQL</span>
+          </button>
+        </div>
+        <div class="p-4 bg-slate-950 overflow-x-auto">
+          <pre class="text-xs leading-relaxed"><code id="sqlCodeBlock" class="language-sql"></code></pre>
+        </div>
+      </div>
+
+      <!-- Data Results Table -->
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-lg">
+        <div class="px-5 py-3 bg-slate-800/60 border-b border-slate-800 flex items-center justify-between">
+          <div class="flex items-center space-x-2 text-xs font-semibold text-slate-300">
+            <i class="fa-solid fa-table-cells text-emerald-400"></i>
+            <span>Execution Result Set</span>
+          </div>
+          <span id="tableSummary" class="text-xs text-slate-400"></span>
+        </div>
+        <div class="overflow-x-auto max-h-96">
+          <table id="resultsTable" class="w-full text-left text-xs border-collapse">
+            <thead id="tableHead" class="bg-slate-950 text-slate-400 sticky top-0 border-b border-slate-800"></thead>
+            <tbody id="tableBody" class="divide-y divide-slate-800 text-slate-200"></tbody>
+          </table>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- Benchmarks & Schema Tabs Section -->
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 pt-4">
+
+      <!-- Benchmark Metrics Card -->
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-xl space-y-4">
+        <div class="flex items-center justify-between">
+          <h3 class="text-sm font-bold text-slate-200 flex items-center gap-2">
+            <i class="fa-solid fa-chart-column text-indigo-400"></i> Benchmark Evaluation Metrics
+          </h3>
+          <span class="text-xs text-slate-400">30 Golden Questions</span>
+        </div>
+        <div id="metricsContent" class="space-y-3">
+          <div class="animate-pulse flex space-x-4">
+            <div class="flex-1 space-y-2 py-1">
+              <div class="h-4 bg-slate-800 rounded"></div>
+              <div class="h-4 bg-slate-800 rounded w-5/6"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Messy Schema Catalog & Traps Card -->
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-xl space-y-4">
+        <div class="flex items-center justify-between">
+          <h3 class="text-sm font-bold text-slate-200 flex items-center gap-2">
+            <i class="fa-solid fa-layer-group text-purple-400"></i> Intentional Schema Traps
+          </h3>
+          <span class="text-xs text-purple-400 font-semibold bg-purple-500/10 px-2 py-0.5 rounded border border-purple-500/20">Active Database</span>
+        </div>
+        <div class="space-y-3 text-xs text-slate-300">
+          <div class="p-3 rounded-xl bg-slate-950 border border-slate-800">
+            <span class="font-semibold text-purple-300 block mb-1">1. Ambiguous Foreign Key:</span>
+            <code class="text-slate-400">customers.customer_id</code> (PK) vs <code class="text-slate-400">orders.cust_id</code> (FK). Traps models assuming <code class="text-slate-400">orders.customer_id</code>.
+          </div>
+          <div class="p-3 rounded-xl bg-slate-950 border border-slate-800">
+            <span class="font-semibold text-purple-300 block mb-1">2. Denormalized Revenue:</span>
+            <code class="text-slate-400">orders.total_amount</code> is stored directly, while <code class="text-slate-400">line_items</code> contains <code class="text-slate-400">qty</code> & <code class="text-slate-400">unit_price</code>.
+          </div>
+          <div class="p-3 rounded-xl bg-slate-950 border border-slate-800">
+            <span class="font-semibold text-purple-300 block mb-1">3. Nullable Region:</span>
+            <code class="text-slate-400">customers.region</code> allows NULLs. Traps naive string comparisons.
+          </div>
+          <div class="p-3 rounded-xl bg-slate-950 border border-slate-800">
+            <span class="font-semibold text-purple-300 block mb-1">4. Cartesian Explosion (>1000 Rows):</span>
+            Joining <code class="text-slate-400">customers</code> directly to <code class="text-slate-400">line_items</code> creates >16,000 rows. Trapped by semantic heuristic.
+          </div>
+        </div>
+      </div>
+
+    </div>
+
+  </main>
+
+  <!-- Footer -->
+  <footer class="border-t border-slate-800 py-6 bg-slate-900/50 mt-12 text-center text-xs text-slate-500">
+    Built for Self-Correcting Text-to-SQL Engine with sqlglot and Execution Feedback.
+  </footer>
+
+  <script>
+    function setQuery(btn) {
+      document.getElementById('questionInput').value = btn.getAttribute('data-q');
+      submitQuery();
+    }
+
+    async function submitQuery() {
+      const q = document.getElementById('questionInput').value.trim();
+      const mode = document.getElementById('modeSelect').value;
+      if (!q) return;
+
+      const runBtn = document.getElementById('runBtn');
+      runBtn.disabled = true;
+      runBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin text-xs"></i><span>Running...</span>';
+
+      try {
+        const res = await fetch('/api/query', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ question: q, mode: mode })
+        });
+        const data = await res.json();
+        renderResults(data);
+      } catch (err) {
+        alert('Query failed: ' + err.message);
+      } finally {
+        runBtn.disabled = false;
+        runBtn.innerHTML = '<i class="fa-solid fa-play text-xs"></i><span>Execute</span>';
+      }
+    }
+
+    function renderResults(data) {
+      document.getElementById('resultsSection').classList.remove('hidden');
+
+      // Status card
+      const statusCard = document.getElementById('statusCard');
+      const statusIcon = document.getElementById('statusIcon');
+      const statusTitle = document.getElementById('statusTitle');
+      const statusSubtitle = document.getElementById('statusSubtitle');
+
+      if (data.status === 'success') {
+        statusCard.className = 'p-5 rounded-2xl border flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-emerald-950/20 border-emerald-500/30 text-emerald-300';
+        statusIcon.className = 'w-10 h-10 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center text-lg';
+        statusIcon.innerHTML = '<i class="fa-solid fa-circle-check"></i>';
+        statusTitle.textContent = data.repair_history.length > 0 ? 'Self-Corrected & Succeeded' : 'Executed Successfully (Zero-Shot)';
+        statusSubtitle.textContent = data.repair_history.length > 0
+          ? `Engine resolved ${data.repair_history.length} failure(s) through typed repair prompts.`
+          : 'Query passed AST guardrails, catalog validation, and semantic sanity checks on first try.';
+      } else {
+        statusCard.className = 'p-5 rounded-2xl border flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-rose-950/20 border-rose-500/30 text-rose-300';
+        statusIcon.className = 'w-10 h-10 rounded-xl bg-rose-500/20 text-rose-400 flex items-center justify-center text-lg';
+        statusIcon.innerHTML = '<i class="fa-solid fa-circle-xmark"></i>';
+        statusTitle.textContent = 'Execution Failed (Bounded Limit)';
+        statusSubtitle.textContent = `Maximum retry attempts (${data.iterations}) exhausted without passing all validation gates.`;
+      }
+
+      document.getElementById('iterBadge').textContent = data.iterations;
+      document.getElementById('rowsBadge').textContent = data.results ? data.results.length : 0;
+
+      // Repair History
+      const histContainer = document.getElementById('repairHistoryContainer');
+      const histList = document.getElementById('repairHistoryList');
+      histList.innerHTML = '';
+
+      if (data.repair_history && data.repair_history.length > 0) {
+        histContainer.classList.remove('hidden');
+        data.repair_history.forEach(item => {
+          let badgeColor = 'bg-amber-500/20 text-amber-400 border-amber-500/30';
+          let icon = 'fa-code';
