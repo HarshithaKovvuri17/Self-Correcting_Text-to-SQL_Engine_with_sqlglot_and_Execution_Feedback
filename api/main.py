@@ -169,3 +169,169 @@ HTML_CONTENT = """<!DOCTYPE html>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-sql.min.js"></script>
   <style>
     @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Inter:wght@300;400;500;600;700&display=swap');
+    body { font-family: 'Inter', sans-serif; }
+    code, pre { font-family: 'JetBrains Mono', monospace; }
+    .neon-border { box-shadow: 0 0 15px rgba(59, 130, 246, 0.2); }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col">
+
+  <!-- Top Navbar -->
+  <header class="border-b border-slate-800 bg-slate-900/80 backdrop-blur sticky top-0 z-50">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+      <div class="flex items-center space-x-3">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-tr from-blue-600 to-indigo-500 flex items-center justify-center shadow-lg shadow-blue-500/30">
+          <i class="fa-solid fa-database text-white text-lg"></i>
+        </div>
+        <div>
+          <h1 class="text-lg font-bold text-white tracking-tight flex items-center gap-2">
+            Text-to-SQL Engine
+            <span class="text-xs font-semibold px-2 py-0.5 rounded-full bg-blue-500/20 text-blue-400 border border-blue-500/30">Typed Self-Correction</span>
+          </h1>
+          <p class="text-xs text-slate-400">sqlglot AST Guardrails • Execution Feedback • Semantic Heuristics</p>
+        </div>
+      </div>
+      <div class="flex items-center space-x-3">
+        <div id="healthBadge" class="flex items-center space-x-2 px-3 py-1 rounded-full text-xs font-medium bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+          <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+          <span id="healthText">Database Connected</span>
+        </div>
+        <a href="/docs" target="_blank" class="px-3 py-1.5 text-xs font-medium rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition">
+          <i class="fa-solid fa-code mr-1"></i> API Docs
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Container -->
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 flex-1 w-full space-y-6">
+
+    <!-- Architecture & State Machine Flow Header -->
+    <div class="p-4 rounded-xl bg-slate-900 border border-slate-800 shadow-md">
+      <div class="flex flex-wrap items-center justify-between gap-4 text-xs font-medium text-slate-400">
+        <div class="flex items-center gap-2">
+          <span class="w-6 h-6 rounded-full bg-blue-500/20 text-blue-400 flex items-center justify-center font-bold">1</span>
+          <span>NL Question</span>
+        </div>
+        <i class="fa-solid fa-arrow-right text-slate-600"></i>
+        <div class="flex items-center gap-2">
+          <span class="w-6 h-6 rounded-full bg-amber-500/20 text-amber-400 flex items-center justify-center font-bold">2</span>
+          <span>sqlglot AST & Guardrails</span>
+        </div>
+        <i class="fa-solid fa-arrow-right text-slate-600"></i>
+        <div class="flex items-center gap-2">
+          <span class="w-6 h-6 rounded-full bg-purple-500/20 text-purple-400 flex items-center justify-center font-bold">3</span>
+          <span>Catalog & DB Execution</span>
+        </div>
+        <i class="fa-solid fa-arrow-right text-slate-600"></i>
+        <div class="flex items-center gap-2">
+          <span class="w-6 h-6 rounded-full bg-cyan-500/20 text-cyan-400 flex items-center justify-center font-bold">4</span>
+          <span>Semantic Heuristics</span>
+        </div>
+        <i class="fa-solid fa-arrow-right text-slate-600"></i>
+        <div class="flex items-center gap-2">
+          <span class="w-6 h-6 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center font-bold">5</span>
+          <span>Sanity-Checked Data</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Query Input & Preset Console -->
+    <div class="bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-xl space-y-4">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <label class="text-sm font-semibold text-slate-200 flex items-center gap-2">
+          <i class="fa-solid fa-comment-dots text-blue-400"></i> Ask a Natural Language Question
+        </label>
+        <div class="flex items-center space-x-2">
+          <span class="text-xs text-slate-400 font-medium">Pipeline Mode:</span>
+          <select id="modeSelect" class="bg-slate-800 border border-slate-700 text-xs rounded-lg px-3 py-1.5 text-slate-200 focus:ring-2 focus:ring-blue-500 focus:outline-none">
+            <option value="full_pipeline" selected>Full Self-Correcting Pipeline (Recommended)</option>
+            <option value="syntax_schema_only">Syntax & Schema Repair Only</option>
+            <option value="zero_shot">Zero-Shot (No Repair)</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Input and Run Button -->
+      <div class="flex gap-2">
+        <div class="relative flex-1">
+          <input id="questionInput" type="text"
+            placeholder="e.g. Which customers have placed at least one order? Return their customer IDs and names."
+            class="w-full bg-slate-950 border border-slate-700 rounded-xl px-4 py-3.5 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition"
+            value="Which customers have placed at least one order? Return their customer IDs and names."
+          />
+        </div>
+        <button id="runBtn" onclick="submitQuery()" class="px-6 py-3.5 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-medium text-sm rounded-xl flex items-center gap-2 shadow-lg shadow-blue-600/30 transition transform active:scale-95">
+          <i class="fa-solid fa-play text-xs"></i>
+          <span>Execute</span>
+        </button>
+      </div>
+
+      <!-- Presets & Traps Quick-Select -->
+      <div>
+        <p class="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">Intentional Schema & Logic Trap Presets:</p>
+        <div class="flex flex-wrap gap-2 text-xs">
+          <button onclick="setQuery(this)" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 transition" data-q="Which customers have placed at least one order? Return their customer IDs and names.">
+            <i class="fa-solid fa-key text-purple-400 mr-1"></i> Mismatched Key Trap (cust_id vs customer_id)
+          </button>
+          <button onclick="setQuery(this)" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 transition" data-q="List the names of customers who purchased 'Laptop Pro 15'.">
+            <i class="fa-solid fa-bomb text-cyan-400 mr-1"></i> Cartesian Join Explosion Trap (>1000 rows)
+          </button>
+          <button onclick="setQuery(this)" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 transition" data-q="Show me all customers in New York">
+            <i class="fa-solid fa-filter text-amber-400 mr-1"></i> Empty Entity Result Trap (Case Filter)
+          </button>
+          <button onclick="setQuery(this)" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 transition" data-q="What is the total revenue across all completed orders?">
+            <i class="fa-solid fa-calculator text-blue-400 mr-1"></i> Denormalized Total Revenue
+          </button>
+          <button onclick="setQuery(this)" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 transition" data-q="DROP TABLE customers;">
+            <i class="fa-solid fa-shield-halved text-rose-400 mr-1"></i> Destructive Command Guardrail (DROP)
+          </button>
+          <button onclick="setQuery(this)" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 transition" data-q="Calculate the quantum entanglement ratio of the customer names">
+            <i class="fa-solid fa-ban text-slate-400 mr-1"></i> Impossible Query (Max 3 Retries Exhausted)
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Query Results & Repair Trace Section -->
+    <div id="resultsSection" class="hidden space-y-6">
+
+      <!-- Status Header Card -->
+      <div id="statusCard" class="p-5 rounded-2xl border flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div class="flex items-center space-x-3">
+          <div id="statusIcon" class="w-10 h-10 rounded-xl flex items-center justify-center text-lg"></div>
+          <div>
+            <h2 id="statusTitle" class="text-base font-bold"></h2>
+            <p id="statusSubtitle" class="text-xs text-slate-400"></p>
+          </div>
+        </div>
+        <div class="flex items-center gap-3 text-xs">
+          <div class="px-3 py-1.5 rounded-lg bg-slate-800/80 border border-slate-700">
+            <span class="text-slate-400">Attempts:</span>
+            <span id="iterBadge" class="font-bold text-white ml-1"></span>
+          </div>
+          <div class="px-3 py-1.5 rounded-lg bg-slate-800/80 border border-slate-700">
+            <span class="text-slate-400">Rows:</span>
+            <span id="rowsBadge" class="font-bold text-white ml-1"></span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Repair Iteration History (if any) -->
+      <div id="repairHistoryContainer" class="hidden space-y-3">
+        <h3 class="text-sm font-bold text-slate-300 flex items-center gap-2">
+          <i class="fa-solid fa-wrench text-amber-400"></i> Self-Correction History & Typed Repairs
+        </h3>
+        <div id="repairHistoryList" class="space-y-3"></div>
+      </div>
+
+      <!-- Final Executed SQL -->
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-lg">
+        <div class="px-5 py-3 bg-slate-800/60 border-b border-slate-800 flex items-center justify-between">
+          <div class="flex items-center space-x-2 text-xs font-semibold text-slate-300">
+            <i class="fa-solid fa-terminal text-blue-400"></i>
+            <span>Final Executed SQL</span>
+          </div>
+          <button onclick="copySql()" class="text-xs text-slate-400 hover:text-white flex items-center gap-1 transition">
+            <i class="fa-regular fa-copy"></i>
+            <span id="copyText">Copy SQL</span>
