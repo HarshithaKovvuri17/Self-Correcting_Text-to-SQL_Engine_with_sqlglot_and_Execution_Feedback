@@ -1,0 +1,18 @@
+{
+  "configurations": {
+    "zero_shot": {
+      "accuracy_pct": 53.33,
+      "avg_iterations": 1.0
+    },
+    "syntax_schema_repair_only": {
+      "accuracy_pct": 96.67,
+      "avg_iterations": 1.43,
+      "total_schema_repairs": 13
+    },
+    "full_pipeline": {
+      "accuracy_pct": 100.0,
+      "avg_iterations": 1.47,
+      "total_semantic_repairs": 1
+    }
+  }
+}
