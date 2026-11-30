@@ -488,3 +488,126 @@ HTML_CONTENT = """<!DOCTYPE html>
         data.repair_history.forEach(item => {
           let badgeColor = 'bg-amber-500/20 text-amber-400 border-amber-500/30';
           let icon = 'fa-code';
+          if (item.failure_type === 'schema') {
+            badgeColor = 'bg-purple-500/20 text-purple-400 border-purple-500/30';
+            icon = 'fa-table';
+          } else if (item.failure_type === 'semantic') {
+            badgeColor = 'bg-cyan-500/20 text-cyan-400 border-cyan-500/30';
+            icon = 'fa-brain';
+          }
+
+          const card = document.createElement('div');
+          card.className = 'p-3.5 rounded-xl bg-slate-950 border border-slate-800 flex items-start space-x-3 text-xs';
+          card.innerHTML = `
+            <div class="mt-0.5 px-2 py-0.5 rounded border text-[11px] font-bold uppercase tracking-wider flex items-center gap-1.5 ${badgeColor}">
+              <i class="fa-solid ${icon}"></i>
+              <span>${item.failure_type} Error</span>
+            </div>
+            <div class="flex-1">
+              <span class="text-slate-400 font-semibold">Attempt ${item.attempt}:</span>
+              <p class="text-slate-200 mt-0.5 font-mono text-[11px]">${item.error_message}</p>
+            </div>
+          `;
+          histList.appendChild(card);
+        });
+      } else {
+        histContainer.classList.add('hidden');
+      }
+
+      // Final SQL Code block
+      const codeEl = document.getElementById('sqlCodeBlock');
+      codeEl.textContent = data.final_sql || '-- No SQL generated';
+      Prism.highlightElement(codeEl);
+
+      // Table Results
+      const thead = document.getElementById('tableHead');
+      const tbody = document.getElementById('tableBody');
+      thead.innerHTML = '';
+      tbody.innerHTML = '';
+
+      if (data.results && data.results.length > 0) {
+        const cols = Object.keys(data.results[0]);
+        let thHtml = '<tr>';
+        cols.forEach(c => thHtml += `<th class="px-4 py-2.5 font-semibold">${c}</th>`);
+        thHtml += '</tr>';
+        thead.innerHTML = thHtml;
+
+        data.results.slice(0, 100).forEach(row => {
+          let trHtml = '<tr class="hover:bg-slate-800/40 transition">';
+          cols.forEach(c => {
+            const val = row[c] === null ? '<span class="text-slate-500 italic">NULL</span>' : row[c];
+            trHtml += `<td class="px-4 py-2 font-mono text-slate-300">${val}</td>`;
+          });
+          trHtml += '</tr>';
+          tbody.innerHTML += trHtml;
+        });
+        document.getElementById('tableSummary').textContent = `Showing ${Math.min(data.results.length, 100)} of ${data.results.length} rows`;
+      } else {
+        thead.innerHTML = '<tr><th class="px-4 py-2.5">Status</th></tr>';
+        tbody.innerHTML = '<tr><td class="px-4 py-4 text-center text-slate-400 italic">Result set contains 0 rows</td></tr>';
+        document.getElementById('tableSummary').textContent = '0 rows returned';
+      }
+    }
+
+    function copySql() {
+      const sql = document.getElementById('sqlCodeBlock').textContent;
+      navigator.clipboard.writeText(sql);
+      const copyText = document.getElementById('copyText');
+      copyText.textContent = 'Copied!';
+      setTimeout(() => copyText.textContent = 'Copy SQL', 2000);
+    }
+
+    async function loadMetrics() {
+      try {
+        const res = await fetch('/api/metrics');
+        const data = await res.json();
+        const container = document.getElementById('metricsContent');
+        if (!data.configurations) {
+          container.innerHTML = '<p class="text-xs text-slate-400">Metrics not available.</p>';
+          return;
+        }
+        const zs = data.configurations.zero_shot;
+        const sso = data.configurations.syntax_schema_repair_only;
+        const fp = data.configurations.full_pipeline;
+
+        container.innerHTML = `
+          <div class="grid grid-cols-3 gap-3 text-center">
+            <div class="p-3 rounded-xl bg-slate-950 border border-slate-800">
+              <span class="text-[11px] text-slate-400 uppercase font-semibold">Zero-Shot</span>
+              <div class="text-xl font-bold text-slate-300 mt-1">${zs.accuracy_pct}%</div>
+              <span class="text-[11px] text-slate-500">${zs.avg_iterations} avg iter</span>
+            </div>
+            <div class="p-3 rounded-xl bg-slate-950 border border-purple-900/40">
+              <span class="text-[11px] text-purple-400 uppercase font-semibold">Syntax/Schema</span>
+              <div class="text-xl font-bold text-purple-300 mt-1">${sso.accuracy_pct}%</div>
+              <span class="text-[11px] text-purple-500">${sso.total_schema_repairs} schema fixes</span>
+            </div>
+            <div class="p-3 rounded-xl bg-slate-950 border border-blue-900/40">
+              <span class="text-[11px] text-blue-400 uppercase font-semibold">Full Pipeline</span>
+              <div class="text-xl font-bold text-emerald-400 mt-1">${fp.accuracy_pct}%</div>
+              <span class="text-[11px] text-blue-500">${fp.total_semantic_repairs} semantic fixes</span>
+            </div>
+          </div>
+          <div class="p-3 rounded-xl bg-blue-950/20 border border-blue-500/20 text-xs text-blue-300 flex items-center justify-between">
+            <span>Accuracy Gain over Zero-Shot:</span>
+            <span class="font-bold text-emerald-400">+${(fp.accuracy_pct - zs.accuracy_pct).toFixed(1)}%</span>
+          </div>
+        `;
+      } catch (err) {
+        console.error(err);
+      }
+    }
+
+    // Auto-load metrics on page load
+    loadMetrics();
+  </script>
+</body>
+</html>
+"""
+
+
+@app.get("/", response_class=HTMLResponse, tags=["UI"])
+@app.get("/ui", response_class=HTMLResponse, tags=["UI"])
+def serve_ui():
+    """Serves the interactive web UI."""
+    return HTMLResponse(content=HTML_CONTENT)
