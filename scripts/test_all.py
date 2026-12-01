@@ -138,3 +138,144 @@ def test_requirement_5_schema_validation_repair():
     print(f"PASS: Schema mismatch logged ('{schema_failures[0]['error_message']}') and repaired successfully.")
 
 
+def test_requirement_6_semantic_heuristics():
+    print("\n--- [REQ 6] Verifying Semantic Sanity Heuristics ---")
+    # 1. Cartesian product heuristic (>1000 rows)
+    huge_rows = [{"id": i} for i in range(1500)]
+    h1 = evaluate_semantic_sanity("SELECT * FROM customers, orders", huge_rows, "Show all customer orders")
+    assert h1["is_suspicious"] is True
+    assert "Cartesian product" in h1["reason"]
+    
+    # 2. Empty result heuristic on entity query
+    h2 = evaluate_semantic_sanity("SELECT * FROM customers WHERE region = 'Unknown'", [], "Which customers are in region Unknown?")
+    assert h2["is_suspicious"] is True
+    assert "0 rows" in h2["reason"]
+    
+    # 3. Single NULL aggregation heuristic
+    h3 = evaluate_semantic_sanity("SELECT SUM(total_amount) FROM orders WHERE 1=0", [{"total": None}], "What is the total revenue?")
+    assert h3["is_suspicious"] is True
+    assert "NULL value" in h3["reason"]
+    
+    # Test Cartesian product query in agent pipeline
+    resp = test_client.post("/api/query", json={
+        "question": "List the names of customers who purchased 'Laptop Pro 15'."
+    })
+    data = resp.json()
+    assert data["status"] == "success"
+    semantic_fixes = [h for h in data["repair_history"] if h["failure_type"] == "semantic"]
+    assert len(semantic_fixes) > 0, "Expected Cartesian product to be caught by semantic heuristic"
+    print("PASS: Semantic sanity heuristics successfully caught Cartesian product and empty entity results.")
+
+
+def test_requirement_7_bounded_repair_loop():
+    print("\n--- [REQ 7] Verifying Bounded Repair Loop (Max 3 Retries) ---")
+    resp = test_client.post("/api/query", json={
+        "question": "Calculate the quantum entanglement ratio of the customer names"
+    })
+    data = resp.json()
+    assert data["status"] == "failed", f"Expected failed, got {data['status']}"
+    assert data["iterations"] == 3, f"Expected 3 iterations, got {data['iterations']}"
+    assert len(data["repair_history"]) == 3, f"Expected 3 repair history records, got {len(data['repair_history'])}"
+    print("PASS: Bounded repair loop strictly halted at 3 iterations with status='failed'.")
+
+
+def test_requirement_8_evaluation_dataset():
+    print("\n--- [REQ 8] Verifying data/eval_set.json ---")
+    eval_file = PROJECT_ROOT / "data" / "eval_set.json"
+    assert eval_file.exists(), "data/eval_set.json missing"
+    
+    with open(eval_file, "r", encoding="utf-8") as f:
+        eval_items = json.load(f)
+        
+    assert isinstance(eval_items, list)
+    assert len(eval_items) >= 30, f"Expected >= 30 items, got {len(eval_items)}"
+    
+    for item in eval_items:
+        assert "id" in item and isinstance(item["id"], int)
+        assert "question" in item and isinstance(item["question"], str)
+        assert "difficulty" in item and item["difficulty"] in ("easy", "medium", "hard")
+        assert "gold_sql" in item and isinstance(item["gold_sql"], str)
+        
+    print(f"PASS: data/eval_set.json contains {len(eval_items)} valid questions and gold SQL queries.")
+
+
+def test_requirement_9_batch_evaluation_metrics():
+    print("\n--- [REQ 9] Verifying results/evaluation_metrics.json Structure ---")
+    metrics_file = PROJECT_ROOT / "results" / "evaluation_metrics.json"
+    assert metrics_file.exists(), "results/evaluation_metrics.json missing"
+    
+    with open(metrics_file, "r", encoding="utf-8") as f:
+        metrics = json.load(f)
+        
+    assert "configurations" in metrics
+    configs = metrics["configurations"]
+    
+    assert "zero_shot" in configs
+    assert "accuracy_pct" in configs["zero_shot"]
+    assert "avg_iterations" in configs["zero_shot"]
+    
+    assert "syntax_schema_repair_only" in configs
+    assert "accuracy_pct" in configs["syntax_schema_repair_only"]
+    assert "avg_iterations" in configs["syntax_schema_repair_only"]
+    assert "total_schema_repairs" in configs["syntax_schema_repair_only"]
+    
+    assert "full_pipeline" in configs
+    assert "accuracy_pct" in configs["full_pipeline"]
+    assert "avg_iterations" in configs["full_pipeline"]
+    assert "total_semantic_repairs" in configs["full_pipeline"]
+    
+    print("Metrics snapshot:")
+    print(json.dumps(metrics, indent=2))
+    print("PASS: results/evaluation_metrics.json conforms exactly to the required specification.")
+
+
+def test_requirement_10_environment_configuration():
+    print("\n--- [REQ 10] Verifying .env.example ---")
+    env_file = PROJECT_ROOT / ".env.example"
+    assert env_file.exists(), ".env.example missing at root"
+    
+    content = env_file.read_text(encoding="utf-8")
+    for key in ["DB_HOST", "DB_PORT", "DB_USER", "DB_PASSWORD", "DB_NAME", "OPENAI_API_KEY", "LLM_MODEL"]:
+        assert key in content, f"Key '{key}' missing from .env.example"
+        
+    # Check no real secret values are committed
+    assert "sk-" not in content, "Real OpenAI key detected in .env.example!"
+    assert "your_" in content or "replace_" in content, "Expected placeholder in .env.example"
+    print("PASS: .env.example contains all required environment variables with placeholders.")
+
+
+def test_interactive_ui():
+    print("\n--- Verifying Interactive Web UI ---")
+    resp_root = test_client.get("/")
+    assert resp_root.status_code == 200
+    assert "Self-Correcting Text-to-SQL Engine" in resp_root.text
+    assert "Prism" in resp_root.text or "prism" in resp_root.text
+    assert "tailwind" in resp_root.text.lower()
+    
+    resp_ui = test_client.get("/ui")
+    assert resp_ui.status_code == 200
+    assert "Execute" in resp_ui.text
+    assert "Mismatched Key Trap" in resp_ui.text
+    print("PASS: Interactive Web UI served at '/' and '/ui' with rich features.")
+
+
+if __name__ == "__main__":
+    print("================================================================================")
+    print("       STARTING FULL PROJECT VERIFICATION & REQUIREMENT TESTS")
+    print("================================================================================")
+    
+    test_requirement_1_docker_compose()
+    test_requirement_2_messy_schema()
+    test_requirement_3_fastapi_query_endpoint()
+    test_requirement_4_sqlglot_guardrails()
+    test_requirement_5_schema_validation_repair()
+    test_requirement_6_semantic_heuristics()
+    test_requirement_7_bounded_repair_loop()
+    test_requirement_8_evaluation_dataset()
+    test_requirement_9_batch_evaluation_metrics()
+    test_requirement_10_environment_configuration()
+    test_interactive_ui()
+    
+    print("\n================================================================================")
+    print("       ALL 10 REQUIREMENTS & INTERACTIVE UI VERIFIED 100% PASSING!")
+    print("================================================================================")
