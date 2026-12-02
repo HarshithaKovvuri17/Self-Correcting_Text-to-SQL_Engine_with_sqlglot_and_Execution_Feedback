@@ -409,3 +409,120 @@ Content-Type: application/json
   "results": [
     {
       "customer_id": 1,
+      "name": "Example Customer"
+    }
+  ],
+  "iterations": 2,
+  "repair_history": [
+    {
+      "attempt": 1,
+      "failure_type": "schema",
+      "error_message": "Example schema validation error"
+    }
+  ]
+}
+```
+
+The response includes:
+
+- `status`: Whether the query completed successfully.
+- `final_sql`: The final SQL statement produced by the pipeline.
+- `results`: Rows returned by the database.
+- `iterations`: Number of attempts used.
+- `repair_history`: Recorded failures and repair diagnostics.
+
+The response values above illustrate the response structure; actual SQL, rows, and diagnostics depend on the submitted question and database state.
+
+### 🔹 Test the API from a Terminal
+
+**Health Check**
+
+```bash
+curl http://localhost:8000/health
+```
+
+**Submit a Query**
+
+```bash
+curl -X POST "http://localhost:8000/api/query" \
+  -H "Content-Type: application/json" \
+  -d "{\"question\":\"Which customers have placed at least one order?\",\"mode\":\"full_pipeline\"}"
+```
+
+**Retrieve Benchmark Metrics**
+
+```bash
+curl http://localhost:8000/api/metrics
+```
+
+**Retrieve the Schema**
+
+```bash
+curl http://localhost:8000/api/schema
+```
+
+## 📊 Evaluation and Benchmark Results
+
+The project includes `data/eval_set.json`, a benchmark dataset containing 30 natural-language questions paired with their expected SQL queries.
+
+The evaluation script compares generated query results against the expected results in three modes:
+
+1. **Zero-shot:** No repair pipeline.
+2. **Syntax/schema repair only:** Applies SQL validation and schema/execution repair.
+3. **Full pipeline:** Adds semantic result validation and repair.
+
+Run the benchmark from the project root:
+
+```bash
+python scripts/evaluate.py
+```
+
+The script writes the resulting metrics to:
+
+```text
+results/evaluation_metrics.json
+```
+
+### 🏆 Included Evaluation Snapshot
+
+The metrics currently stored in the repository are:
+
+| Configuration | Accuracy | Average Iterations | Additional Metric |
+|---|---:|---:|---|
+| Zero-shot | 53.33% | 1.00 | — |
+| Syntax/schema repair only | 96.67% | 1.43 | 13 schema repairs |
+| Full pipeline | 100.00% | 1.47 | 1 semantic repair |
+
+These figures are the **included evaluation snapshot** from the project's local 30-question benchmark.
+
+Run `scripts/evaluate.py` to regenerate the metrics in your own environment. Results can vary with the model, database state, and configuration.
+
+## 🧪 Testing
+
+Run the complete automated test suite:
+
+```bash
+python -m pytest tests -v
+```
+
+Run the project-level verification script:
+
+```bash
+python scripts/test_all.py
+```
+
+Validate the evaluation dataset:
+
+```bash
+python scripts/verify_eval_set.py
+```
+
+For detailed PowerShell commands, API test examples, Docker checks, and guided UI scenarios, see [`testing.md`](testing.md).
+
+## 🙌 Acknowledgements
+
+This project brings together natural-language processing with database execution feedback, SQL parsing, schema-aware prompting, and result validation to demonstrate a practical approach to more reliable Text-to-SQL systems.
+
+---
+
+⭐ **If you find this project interesting, consider giving the repository a star!**
