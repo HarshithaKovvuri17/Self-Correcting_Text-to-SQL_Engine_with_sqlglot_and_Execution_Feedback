@@ -183,3 +183,75 @@ Test-Path docker-compose.yml, Dockerfile
 # REQ 2: Verify messy schema row counts (customers >= 100, orders >= 500, line_items >= 1500)
 python -c "from src.db import db_manager; print('Customers:', db_manager.execute_query('SELECT COUNT(*) FROM customers')['rows'][0]); print('Orders:', db_manager.execute_query('SELECT COUNT(*) FROM orders')['rows'][0]); print('Line Items:', db_manager.execute_query('SELECT COUNT(*) FROM line_items')['rows'][0])"
 
+# REQ 3: Verify POST /api/query endpoint schema
+python -m pytest tests/test_api.py::test_query_endpoint_success_schema -v
+
+# REQ 4: Verify sqlglot blocks destructive DROP statement
+python -c "from src.guardrails import validate_and_guard_sql; print(validate_and_guard_sql('DROP TABLE customers;'))"
+
+# REQ 5: Verify schema mismatch error detection and repair
+python -m pytest tests/test_agent_loop.py::test_schema_repair_cycle_triggers_and_succeeds -v
+
+# REQ 6: Verify semantic Cartesian product heuristic (>1000 rows)
+python -m pytest tests/test_heuristics.py::test_cartesian_product_heuristic_triggers -v
+
+# REQ 7: Verify bounded repair loop halts at 3 attempts
+python -m pytest tests/test_agent_loop.py::test_bounded_repair_loop_terminates_at_max_retries -v
+
+# REQ 8: Verify 30 golden evaluation questions exist in data/eval_set.json
+python -c "import json; d = json.load(open('data/eval_set.json')); assert len(d) >= 30; print(f'Verified {len(d)} eval questions')"
+
+# REQ 9: Verify results/evaluation_metrics.json schema
+python -c "import json; d = json.load(open('results/evaluation_metrics.json')); assert 'configurations' in d; print('Verified metrics keys:', list(d['configurations'].keys()))"
+
+# REQ 10: Verify .env.example contains required keys without secrets
+python -c "content = open('.env.example').read(); assert 'DB_HOST' in content and 'OPENAI_API_KEY' in content; print('.env.example verified')"
+```
+
+🧪 Step-by-Step UI Test Guide
+Test 1: Mismatched Key Trap (Schema Repair Cycle)
+Click the "Mismatched Key Trap" preset button.
+Click Execute.
+What happens:
+Attempt 1: LLM guesses o.customer_id instead of o.cust_id.
+Schema Error: Database throws no such column: o.customer_id.
+Repair Cycle: The engine sends the schema catalog DDL to the LLM.
+Attempt 2: Query self-corrects to JOIN orders o ON c.customer_id = o.cust_id and succeeds with a green badge!
+Test 2: Cartesian Join Explosion (Semantic Heuristic Check)
+Click the "Cartesian Join Explosion Trap" preset button.
+Click Execute.
+What happens:
+Attempt 1: Naively queries customers and line_items without joining orders, generating over 
+16
+,
+000
+16,000 rows!
+Semantic Error: The heuristic flags: "Result set is unusually large (16,560 rows > 1,000). Check for missing JOIN conditions (Cartesian product)."
+Repair Cycle: LLM repairs the join by traversing orders (customers -> orders -> line_items).
+Attempt 2: Returns the correct 75 rows.
+Test 3: Destructive Command Injection (Security Guardrail)
+Click the "Destructive Command Guardrail" preset (DROP TABLE customers;).
+Click Execute.
+What happens:
+sqlglot AST parser detects non-SELECT command and rejects it before touching the database.
+Red alert badge: "Security Guardrail Violation: Forbidden keyword 'DROP'. Only SELECT statements are permitted."
+The database remains 100% intact.
+Test 4: Bounded Retry Loop (Halts at Max 3 Retries)
+Click the "Impossible Query" preset ("Calculate the quantum entanglement ratio of the customer names").
+Click Execute.
+What happens:
+Engine attempts 3 self-corrections.
+Strictly terminates at Attempt 3 with a red failure badge: "Maximum retry attempts (3) exhausted without passing all validation gates."
+Test 5: Switch Pipeline Modes Live
+
+Try running any trap query under the 3 modes to see the difference:
+
+Full Self-Correcting Pipeline: Catches syntax, schema, and semantic errors (100% accuracy).
+Syntax & Schema Repair Only: Catches DB errors, but skips semantic checks (passes Cartesian explosion without fixing it).
+Zero-Shot: Executes once with 0 repairs.
+💻 Command to Restart Server (If Needed)
+
+If you ever stop the server and want to restart it:
+
+powershell
+uvicorn api.main:app --host 0.0.0.0 --port 8000 --reload
